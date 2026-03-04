@@ -2113,16 +2113,6 @@ impl<'db> SpecializationBuilder<'db> {
                 }
             }
 
-            (Type::Intersection(formal), _) => {
-                // The actual type must be assignable to every (positive) element of the
-                // formal intersection, so we must infer type mappings for each of them. (The
-                // actual type must also be disjoint from every negative element of the
-                // intersection, but that doesn't help us infer any type mappings.)
-                for positive in formal.iter_positive(self.db) {
-                    self.infer_map_impl(constraints, positive, actual, polarity, f, seen)?;
-                }
-            }
-
             (Type::TypeVar(bound_typevar), ty) | (ty, Type::TypeVar(bound_typevar))
                 if bound_typevar.is_inferable(self.db, self.inferable) =>
             {
@@ -2220,6 +2210,26 @@ impl<'db> SpecializationBuilder<'db> {
                         });
                     }
                     _ => self.add_type_mapping(bound_typevar, ty, polarity, f),
+                }
+            }
+
+            (Type::Intersection(formal_intersection), _) => {
+                // The actual type must be assignable to every (positive) element of the
+                // formal intersection, so we must infer type mappings for each of them. (The
+                // actual type must also be disjoint from every negative element of the
+                // intersection, but that doesn't help us infer any type mappings.)
+                for positive in formal_intersection.iter_positive(self.db) {
+                    self.infer_map_impl(constraints, positive, actual, polarity, f, seen)?;
+                }
+            }
+            (_, Type::Intersection(actual_intersection)) => {
+                // The actual intersection is a subtype of each of its positive elements,
+                // so we can infer type mappings from each positive element.
+                //
+                // It's important that this arm comes after the `TypeVar` arm above, so that when a
+                // bare `TypeVar` is bound to an intersection it gets the whole thing.
+                for positive in actual_intersection.iter_positive(self.db) {
+                    self.infer_map_impl(constraints, formal, positive, polarity, f, seen)?;
                 }
             }
 

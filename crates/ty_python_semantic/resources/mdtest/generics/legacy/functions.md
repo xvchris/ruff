@@ -911,3 +911,46 @@ reveal_type(flatten(b"abc", ("x",)))  # revealed: list[int | str]
 reveal_type(flatten_covariant(b"abc"))  # revealed: tuple[int, ...]
 reveal_type(flatten_covariant(b"abc", ("x",)))  # revealed: tuple[int | Literal["x"], ...]
 ```
+
+## Inferring typevars in intersections
+
+In the formal parameter position:
+
+```py
+from typing import TypeVar, Iterable
+from ty_extensions import Intersection
+
+T = TypeVar("T")
+
+class Foo: ...
+
+def foo(x: Intersection[Iterable[T], Foo]) -> T:
+    return next(iter(x))
+
+class Bar(list[int], Foo): ...
+
+reveal_type(foo(Bar()))  # revealed: int
+```
+
+And in the actual argument position:
+
+```py
+from typing import TypeVar, Sequence, Iterable
+
+T = TypeVar("T")
+
+def first(iterable: Iterable[T]) -> T:
+    return next(iter(iterable))
+
+def narrowed_via_isinstance(x: Sequence[str] | int):
+    if isinstance(x, int):
+        reveal_type(x)  # revealed: int
+    else:
+        reveal_type(x)  # revealed: Sequence[str] & ~int
+        reveal_type(first(x))  # revealed: str
+
+def narrowed_via_truthiness(y: list[str]):
+    if y:
+        reveal_type(y)  # revealed: list[str] & ~AlwaysFalsy
+        reveal_type(first(y))  # revealed: str
+```
